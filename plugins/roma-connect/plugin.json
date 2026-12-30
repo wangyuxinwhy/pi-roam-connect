@@ -1,0 +1,8 @@
+{
+	"name": "roma.connect",
+	"version": "0.1.0",
+	"title": "Roma Connect",
+	"description": "Approve a new, scoped Person for local Chord scripts.",
+	"icon": "key",
+	"requires": ["pi.harness", "pi.control", "pi.sign-in"]
+}
