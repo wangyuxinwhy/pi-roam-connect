@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { BACKGROUND_CONTEXT as base, Me } from "@earendil-works/pi-roam/v1";
 import { person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { connect, withRoam } from "pi-roam-connect";
-import { validate } from "../plugins/roma-connect/contract.ts";
+import { validate } from "../plugins/pi-roam-connect/contract.ts";
 
 it("refuses mixed options, insecure destinations, invalid requests and profile paths", async () => {
 	await assert.rejects(connect({ profile: "../private" }), /profile/);
@@ -62,11 +62,12 @@ it("checks profile privacy and the actual signed-in Person before running applic
 	const { randomUUID } = await import("node:crypto");
 	const pi = await testServer({ plugins: [] }, base);
 	const old = process.env.HOME;
+	const oldProfile = process.env.PI_ROAM_CONNECT_PROFILE;
 	try {
 		process.env.HOME = pi.home;
 		const user = await person(pi, { name: "Reader" }, base);
 		const profile = `rc-${randomUUID().replaceAll("-", "")}`;
-		const dir = join(pi.home, ".roma-connect"),
+		const dir = join(pi.home, ".pi-roam-connect"),
 			file = join(dir, `${profile}.json`);
 		await mkdir(dir, { mode: 0o700 });
 		const data = { port: pi.port, token: pi.token(user), person: user.person };
@@ -79,13 +80,16 @@ it("checks profile privacy and the actual signed-in Person before running applic
 		await chmod(dir, 0o755);
 		await assert.rejects(connect({ profile }), /private/);
 		await chmod(dir, 0o700);
-		await withRoam({ profile }, async (c) => {
+		process.env.PI_ROAM_CONNECT_PROFILE = profile;
+		await withRoam(async (c) => {
 			assert.equal((await c.get(Me, {})).me.value.kind, "person");
 		});
 		await rm(file);
 		await symlink("missing", file);
 		await assert.rejects(connect({ profile }), { code: "ELOOP" });
 	} finally {
+		if (oldProfile === undefined) delete process.env.PI_ROAM_CONNECT_PROFILE;
+		else process.env.PI_ROAM_CONNECT_PROFILE = oldProfile;
 		if (old === undefined) delete process.env.HOME;
 		else process.env.HOME = old;
 		await pi.close(base);

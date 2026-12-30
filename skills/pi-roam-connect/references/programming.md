@@ -22,7 +22,7 @@ try {
 }
 ```
 
-Both entry points accept `profile`, or an explicit `{url, token}` pair from a trusted credential provider, never both. With no explicit source, set `ROMA_CONNECT_PROFILE`. Native local `facets` may be loaded at connection time. This does not make the program routable from Pi.
+Both entry points accept `profile`, or an explicit `{url, token}` pair from a trusted credential provider, never both. With no explicit source, set `PI_ROAM_CONNECT_PROFILE`. Native local `facets` may be loaded at connection time. This does not make the program routable from Pi.
 
 ## Observe and cancel
 

@@ -1,4 +1,4 @@
-// ROMA_CONNECT_PROFILE=rc-… node examples/document-watch-directed.ts DOCUMENT_ID SESSION_ID CONVERSATION_ID
+// PI_ROAM_CONNECT_PROFILE=rc-… node examples/document-watch-directed.ts DOCUMENT_ID SESSION_ID CONVERSATION_ID
 import { randomUUID } from "node:crypto";
 import { Me, type SessionId, ThingPlace, withTicks } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";

@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-connect-repo",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"private": true,
 	"type": "module",
 	"license": "MIT",
@@ -11,12 +11,12 @@
 	},
 	"chord": {
 		"plugins": [
-			"plugins/roma-connect"
+			"plugins/pi-roam-connect"
 		]
 	},
 	"workspaces": [
 		"packages/connect",
-		"plugins/roma-connect"
+		"plugins/pi-roam-connect"
 	],
 	"scripts": {
 		"build": "tsc -p packages/connect",

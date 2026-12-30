@@ -11,7 +11,7 @@ import {
 	str,
 	ThingId,
 } from "@earendil-works/pi-roam/v1";
-import { romaConnectPlugin as p } from "./plugin.ts";
+import { piRoamConnectPlugin as p } from "./plugin.ts";
 export { p };
 export const Name = str({ min: 1, max: 64 });
 export const Permissions = arr(obj({ thing: ThingId, role: oneOf("viewer", "participant") }), { min: 1, max: 8 });
@@ -32,7 +32,7 @@ export const AccessRequest = p.request("access", {
 	version: 1,
 	input: Input,
 	answer: obj({}),
-	title: "Roma Connect",
+	title: "Pi Roam Connect",
 	raisedBy: "agents",
 	workerRaise: true,
 	answeredBy: { atLeast: admin },
@@ -40,7 +40,7 @@ export const AccessRequest = p.request("access", {
 	waiting: "Waiting for the Pi owner",
 	toAgent: (outcome) =>
 		outcome.kind === "resolved"
-			? "Request resolved. Check roma_connect__status; only ready means a profile is available."
+			? "Request resolved. Check pi_roam_connect__status; only ready means a profile is available."
 			: undefined,
 });
 export const Key = obj({ request: str<RequestId>({ min: 1, max: 128 }) });

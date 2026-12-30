@@ -29,7 +29,7 @@ function profileOf(request: RequestId) {
 	return `rc-${createHash("sha256").update(request).digest("hex").slice(0, 32)}`;
 }
 async function directory(home: string) {
-	const dir = join(home, ".roma-connect");
+	const dir = join(home, ".pi-roam-connect");
 	try {
 		await mkdir(dir, { mode: 0o700 });
 	} catch (e) {
@@ -37,7 +37,7 @@ async function directory(home: string) {
 	}
 	const st = await lstat(dir);
 	if (!st.isDirectory() || st.uid !== process.getuid?.() || (st.mode & 0o077) !== 0)
-		throw Error("A private ~/.roma-connect directory is required");
+		throw Error("A private ~/.pi-roam-connect directory is required");
 	return dir;
 }
 // Look up the issued sign-in without opening the credential file. Revocations are live.
@@ -50,7 +50,7 @@ export default defineFacet((host, self) => {
 	host.serve(Active, ({ profile }, self) => {
 		const rows = self.liveQuery(
 			self.get(SignIns, {}).rows.ofIdentity,
-			{ provider: "roma.connect", subject: profile },
+			{ provider: "edic.roam.connect", subject: profile },
 			{ first: 1 },
 		);
 		return { current: self.derive([rows], ([{ rows }]) => rows.length === 1) };
@@ -62,7 +62,7 @@ export default defineFacet((host, self) => {
 			signIns = self.get(SignIns, {}),
 			runtime = self.registry(ServerRuntime);
 		const work = (session: SessionId) => runtime.value.host.root((c) => agentsHoldWork(session, c), base);
-		const denied = () => forbidden("Roma Connect: not eligible for this request");
+		const denied = () => forbidden("Pi Roam Connect: not eligible for this request");
 		return {
 			recipient: async (_, ctx) => {
 				if (principal.kind !== "worker" || !(await work(principal.session))) throw denied();
@@ -76,7 +76,7 @@ export default defineFacet((host, self) => {
 				const profile = profileOf(request);
 				if (running.has(request)) return { status: "provisioning" as const, profile: "" };
 				const active = await ctx.get(Active, { profile });
-				const file = await lstat(join(runtime.value.home, ".roma-connect", `${profile}.json`)).catch(
+				const file = await lstat(join(runtime.value.home, ".pi-roam-connect", `${profile}.json`)).catch(
 					() => undefined,
 				);
 				return active.current.value &&
@@ -143,7 +143,7 @@ export default defineFacet((host, self) => {
 							{
 								person,
 								name: input.name,
-								provider: "roma.connect",
+								provider: "edic.roam.connect",
 								subject: profile,
 								label: profile,
 								kind: "device",
@@ -163,11 +163,11 @@ export default defineFacet((host, self) => {
 						if (person && signIn)
 							await signIns
 								.revoke({ person, signIn }, base)
-								.catch(() => console.error("Roma Connect: sign-out cleanup failed"));
+								.catch(() => console.error("Pi Roam Connect: sign-out cleanup failed"));
 						if (person)
 							await all
 								.removePerson({ person }, base)
-								.catch(() => console.error("Roma Connect: remove incomplete Person in All people"));
+								.catch(() => console.error("Pi Roam Connect: remove incomplete Person in All people"));
 						throw Error("Provisioning failed; check All people and make a new request");
 					} finally {
 						await unlink(temp).catch(() => {});

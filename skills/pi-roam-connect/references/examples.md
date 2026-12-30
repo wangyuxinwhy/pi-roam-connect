@@ -1,6 +1,6 @@
 # Runnable TypeScript examples
 
-Save each program under the heading's filename in your ESM project. Install the client as described in ../SKILL.md and set ROMA_CONNECT_PROFILE to the approved name. Watchers also need document-diff.ts in the same folder. Do not import the test harness.
+Save each program under the heading's filename in your ESM project. Install the client as described in ../SKILL.md and set PI_ROAM_CONNECT_PROFILE to the approved name. Watchers also need document-diff.ts in the same folder. Do not import the test harness.
 
 ## whoami.ts
 
@@ -67,7 +67,7 @@ export function diff(before: string, after: string) {
 node document-watch.ts DOCUMENT_ID — Viewer; Ctrl+C stops the watcher.
 
 ```ts
-// ROMA_CONNECT_PROFILE=rc-… node examples/document-watch.ts DOCUMENT_ID
+// PI_ROAM_CONNECT_PROFILE=rc-… node examples/document-watch.ts DOCUMENT_ID
 import { Me, ThingPlace, withTicks } from "@earendil-works/pi-roam/v1";
 import { type DocumentId, DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { withRoam } from "pi-roam-connect";
@@ -139,7 +139,7 @@ await withRoam({ signal: stop.signal }, async (ctx) => {
 node document-watch-directed.ts DOCUMENT_ID SESSION_ID CONVERSATION_ID — Viewer on the document and Participant on the Agent thing; sends once. Confirm the destination before running.
 
 ```ts
-// ROMA_CONNECT_PROFILE=rc-… node examples/document-watch-directed.ts DOCUMENT_ID SESSION_ID CONVERSATION_ID
+// PI_ROAM_CONNECT_PROFILE=rc-… node examples/document-watch-directed.ts DOCUMENT_ID SESSION_ID CONVERSATION_ID
 import { randomUUID } from "node:crypto";
 import { Me, type SessionId, ThingPlace, withTicks } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";

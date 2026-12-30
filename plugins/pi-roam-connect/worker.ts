@@ -16,12 +16,12 @@ export default defineFacet((_, self) => {
 		defineExtension({
 			name: p.id("agent"),
 			namespace: {
-				name: "roma_connect",
-				description: "Watch objects and message agents from Node/TypeScript — read roma.connect:bootstrap.",
+				name: "pi_roam_connect",
+				description: "Watch objects and message agents from Node/TypeScript — read edic.roam.connect:bootstrap.",
 			},
 			tools: [
 				defineTool({
-					name: "roma_connect__request",
+					name: "pi_roam_connect__request",
 					description:
 						"Ask the Pi owner to create an independent Person on This device. Give 1–8 things in this session and the least required role. No session grant. Never include secrets. Returns a receipt; check status after consent.",
 					parameters: obj({
@@ -58,7 +58,7 @@ export default defineFacet((_, self) => {
 					},
 				}),
 				defineTool({
-					name: "roma_connect__status",
+					name: "pi_roam_connect__status",
 					description:
 						"Check this session’s request. Retry provisioning later. Only ready means a profile and sign-in exist. Use withRoam({profile}, fn) on This device. No credentials are returned.",
 					parameters: Key,

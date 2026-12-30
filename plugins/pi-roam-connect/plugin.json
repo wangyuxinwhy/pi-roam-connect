@@ -1,7 +1,7 @@
 {
-	"name": "roma.connect",
-	"version": "0.1.0",
-	"title": "Roma Connect",
+	"name": "edic.roam.connect",
+	"version": "0.1.1",
+	"title": "Pi Roam Connect",
 	"description": "Approve a new, scoped Person for local Chord scripts.",
 	"icon": "key",
 	"requires": ["pi.harness", "pi.control", "pi.sign-in"]

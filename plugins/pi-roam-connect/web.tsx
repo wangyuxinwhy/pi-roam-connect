@@ -65,10 +65,20 @@ function Approval(form: RequestFormProps<Input, Record<string, never>>) {
 			{missing && !names.loading && <Text>One or more things are unavailable here.</Text>}
 			{error && <Text>Approval failed. Check the request and All people.</Text>}
 			<Stack direction="row" align="center" gap="small">
-				<Button data-roma-decline="" hierarchy="tertiary" disabled={disabled} onClick={() => void form.decline()}>
+				<Button
+					data-pi-roam-connect-decline=""
+					hierarchy="tertiary"
+					disabled={disabled}
+					onClick={() => void form.decline()}
+				>
 					Decline
 				</Button>
-				<Button data-roma-approve="" pending={busy} disabled={disabled || missing} onClick={() => void approve()}>
+				<Button
+					data-pi-roam-connect-approve=""
+					pending={busy}
+					disabled={disabled || missing}
+					onClick={() => void approve()}
+				>
 					Approve
 				</Button>
 			</Stack>

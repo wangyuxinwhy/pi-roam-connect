@@ -39,12 +39,13 @@ async function credentials(o: ConnectionOptions) {
 			throw Error("Use wss://host/chord or loopback ws://");
 		return { url: u.href, token: o.token, person: undefined };
 	}
-	const profile = o.profile ?? process.env.ROMA_CONNECT_PROFILE;
-	if (typeof profile !== "string" || !/^rc-[a-f0-9]{32}$/.test(profile)) throw Error("Choose a Roma Connect profile");
-	const dir = join(homedir(), ".roma-connect");
+	const profile = o.profile ?? process.env.PI_ROAM_CONNECT_PROFILE;
+	if (typeof profile !== "string" || !/^rc-[a-f0-9]{32}$/.test(profile))
+		throw Error("Choose a Pi Roam Connect profile");
+	const dir = join(homedir(), ".pi-roam-connect");
 	const folder = await lstat(dir);
 	if (!folder.isDirectory() || folder.mode & 0o077 || folder.uid !== process.getuid?.())
-		throw Error("Expected a private Roma Connect directory");
+		throw Error("Expected a private Pi Roam Connect directory");
 	const file = await open(
 		join(dir, `${profile}.json`),
 		constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -69,7 +70,7 @@ async function credentials(o: ConnectionOptions) {
 			person: person as string,
 		};
 	} catch {
-		throw Error("Invalid or insecure Roma Connect profile");
+		throw Error("Invalid or insecure Pi Roam Connect profile");
 	} finally {
 		await file.close();
 	}

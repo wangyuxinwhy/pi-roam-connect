@@ -15,7 +15,7 @@ There is no send-only, single-conversation grant. A target in code is not a perm
 
 ## Where the credential lives
 
-A local profile is a name, not a bearer token. The server stores a plaintext device login in `~/.roma-connect/` (0700 directory, 0600 file). All processes acting as that OS user, including agents with arbitrary code execution, can use it. Use a trusted single-user host. The local client connects to the stored IPv4 loopback port; verify Pi owns that port, especially after a restart or port change. Do not use a profile with an untrusted loopback listener. Remote profile delivery is not supported.
+A local profile is a name, not a bearer token. The server stores a plaintext device login in `~/.pi-roam-connect/` (0700 directory, 0600 file). All processes acting as that OS user, including agents with arbitrary code execution, can use it. Use a trusted single-user host. The local client connects to the stored IPv4 loopback port; verify Pi owns that port, especially after a restart or port change. Do not use a profile with an untrusted loopback listener. Remote profile delivery is not supported.
 
 ## Revoke or recover
 

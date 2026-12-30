@@ -1,7 +1,7 @@
 // The plugin and the portable skill use the same guides and runnable examples.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
-const docs = "plugins/roma-connect/docs";
+const docs = "plugins/pi-roam-connect/docs";
 const skill = "skills/pi-roam-connect";
 const read = (path) => readFileSync(path, "utf8");
 function emit(path, contents) {
@@ -12,7 +12,7 @@ function emit(path, contents) {
 const fence = "```";
 let examples = `# Runnable TypeScript examples
 
-Save each program under the heading's filename in your ESM project. Install the client as described in roma.connect:bootstrap and set ROMA_CONNECT_PROFILE to the approved name. Watchers also need document-diff.ts in the same folder. Do not import the test harness.
+Save each program under the heading's filename in your ESM project. Install the client as described in edic.roam.connect:bootstrap and set PI_ROAM_CONNECT_PROFILE to the approved name. Watchers also need document-diff.ts in the same folder. Do not import the test harness.
 `;
 for (const [file, usage] of [
 	["whoami", "node whoami.ts"],
@@ -51,6 +51,6 @@ emit(`${skill}/SKILL.md`, preamble + bootstrap.split("## Next\n")[0] + index);
 for (const topic of ["discovery", "permissions", "programming", "examples"]) {
 	emit(
 		`${skill}/references/${topic}.md`,
-		read(`${docs}/${topic}.md`).replace("roma.connect:bootstrap", "../SKILL.md"),
+		read(`${docs}/${topic}.md`).replace("edic.roam.connect:bootstrap", "../SKILL.md"),
 	);
 }

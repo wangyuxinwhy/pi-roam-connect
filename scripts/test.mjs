@@ -31,7 +31,7 @@ try {
 				HOME: dir,
 				CONNECT_TEST_SOURCE: source,
 				TMPDIR: dir,
-				ROMA_CONNECT_PROFILE: "",
+				PI_ROAM_CONNECT_PROFILE: "",
 				PI_ROAM_BROWSER_TESTS: chrome ? "1" : "",
 			},
 		},

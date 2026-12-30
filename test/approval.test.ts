@@ -18,9 +18,9 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { Access, AccessRequest } from "../plugins/roma-connect/contract.ts";
+import { Access, AccessRequest } from "../plugins/pi-roam-connect/contract.ts";
 
-const root = process.env.CONNECT_TEST_SOURCE ?? fileURLToPath(new URL("../plugins/roma-connect/", import.meta.url));
+const root = process.env.CONNECT_TEST_SOURCE ?? fileURLToPath(new URL("../plugins/pi-roam-connect/", import.meta.url));
 it("real agent request → owner decision → independent node with two native grants", async () => {
 	const pi = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, ctx);
 	try {
@@ -69,7 +69,7 @@ it("real agent request → owner decision → independent node with two native g
 						{ thing: dest, role: "participant" },
 					],
 				};
-				const receipt = await ask(`return await tools.roma_connect__request(${JSON.stringify(args)})`);
+				const receipt = await ask(`return await tools.pi_roam_connect__request(${JSON.stringify(args)})`);
 				assert.match(receipt, /open/);
 				assert.ok(receipt.includes(workspace) && receipt.includes("conversation"));
 				assert.doesNotMatch(receipt, /token/i);
@@ -81,10 +81,10 @@ it("real agent request → owner decision → independent node with two native g
 				return { request: item.request };
 			};
 			const guide = await ask(
-				`return (await tools.pi__docs__tools__read({doc:"roma.connect:bootstrap"})).text.slice(0,60)`,
+				`return (await tools.pi__docs__tools__read({doc:"edic.roam.connect:bootstrap"})).text.slice(0,60)`,
 			);
 			assert.match(guide, /Build a Pi Roam program/);
-			assert.ok([...h.sections().values()].some((section) => section.includes("roma.connect:bootstrap")));
+			assert.ok([...h.sections().values()].some((section) => section.includes("edic.roam.connect:bootstrap")));
 			const access = await client.get(Access, {}, ctx);
 			const key = await request("Reporter");
 			const outsider = await person(pi, { name: "Not owner", in: [workspace], role: "admin" }, ctx);
@@ -93,7 +93,7 @@ it("real agent request → owner decision → independent node with two native g
 			const [profile] = await Promise.all([access.approve(key, ctx), assert.rejects(access.approve(key, ctx))]);
 			assert.match(profile, /^rc-[0-9a-f]{32}$/);
 			await assert.rejects(access.approve(key, ctx));
-			const target = join(pi.home, ".roma-connect", `${profile}.json`);
+			const target = join(pi.home, ".pi-roam-connect", `${profile}.json`);
 			assert.equal((await stat(target)).mode & 0o777, 0o600);
 			const { stdout } = await promisify(execFile)(
 				process.execPath,
@@ -104,7 +104,7 @@ it("real agent request → owner decision → independent node with two native g
 			const doc = withTicks(await client.get(DocumentKind.contract, { thing: dest, workspace }, ctx), "read");
 			assert.ok(doc);
 			assert.equal((await doc.readText({}, ctx)).markdown, "Complete");
-			const status = await ask(`return await tools.roma_connect__status(${JSON.stringify(key)})`);
+			const status = await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(key)})`);
 			assert.ok(status.includes(profile));
 			assert.doesNotMatch(status, /token/i);
 			// Compare privately against this fixture's secret. Never put it into assertion diagnostics.
@@ -121,15 +121,15 @@ it("real agent request → owner decision → independent node with two native g
 			assert.equal(matches.length, 1);
 			assert.equal(matches[0].roleCount, 2);
 			await people.removePerson({ person: matches[0].person }, ctx);
-			const revoked = await ask(`return await tools.roma_connect__status(${JSON.stringify(key)})`);
+			const revoked = await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(key)})`);
 			assert.match(revoked, /unavailable/);
 			// A file already exists: publishing must not overwrite it or leave a live Person/SignIn.
 			const fail = await request("Failed grant");
 			const hash = createHash("sha256").update(fail.request).digest("hex").slice(0, 32);
-			await writeFile(join(pi.home, ".roma-connect", `rc-${hash}.json`), "occupied", { mode: 0o600, flag: "wx" });
+			await writeFile(join(pi.home, ".pi-roam-connect", `rc-${hash}.json`), "occupied", { mode: 0o600, flag: "wx" });
 			await assert.rejects(access.approve(fail, ctx), /Provisioning failed/);
 			assert.ok(!(await roster()).some((r) => r.name === "Failed grant"));
-			assert.match(await ask(`return await tools.roma_connect__status(${JSON.stringify(fail)})`), /unavailable/);
+			assert.match(await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(fail)})`), /unavailable/);
 			const bypass = await request("Generic answer");
 			const generic = withTicks(await client.get(Request, bypass, ctx), "respond");
 			assert.ok(generic);

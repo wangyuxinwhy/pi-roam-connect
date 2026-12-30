@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 
-const root = process.env.CONNECT_TEST_SOURCE ?? fileURLToPath(new URL("../plugins/roma-connect/", import.meta.url));
+const root = process.env.CONNECT_TEST_SOURCE ?? fileURLToPath(new URL("../plugins/pi-roam-connect/", import.meta.url));
 for (const phone of [false, true])
 	it(
 		phone ? "decline from the phone Inbox in Chrome" : "approval from the native Inbox in Chrome",
@@ -84,7 +84,7 @@ for (const phone of [false, true])
 							{ thing: agentThing, role: "participant" },
 						],
 					};
-					const code = `return await tools.roma_connect__request(${JSON.stringify(args)})`;
+					const code = `return await tools.pi_roam_connect__request(${JSON.stringify(args)})`;
 					h.respond([
 						fauxAssistantMessage([fauxToolCall("codemode", { code })], {
 							stopReason: "toolUse",
@@ -97,29 +97,31 @@ for (const phone of [false, true])
 					await page.open(`/w/${workspace}/-/~inbox?app=pi.coding.app`);
 					await wait("[data-coding-inbox-row]");
 					await b.click("[data-coding-inbox-row]");
-					await wait("[data-roma-approve]:not(:disabled)");
+					await wait("[data-pi-roam-connect-approve]:not(:disabled)");
 					await sleep(500);
-					if (process.env.ROMA_SHOT)
-						await b.screenshot(phone ? `${process.env.ROMA_SHOT}.phone.png` : process.env.ROMA_SHOT);
+					if (process.env.PI_ROAM_CONNECT_SHOT)
+						await b.screenshot(
+							phone ? `${process.env.PI_ROAM_CONNECT_SHOT}.phone.png` : process.env.PI_ROAM_CONNECT_SHOT,
+						);
 					const text = String(await b.evaluate("document.body.innerText"));
 					for (const title of ["Document watcher", "Release notes", "read transcripts", "Viewer", "Participant"])
 						assert.ok(text.includes(title), text);
 					if (phone) {
 						assert.equal(await b.evaluate("document.documentElement.scrollWidth<=innerWidth"), true);
-						await b.click("[data-roma-decline]");
+						await b.click("[data-pi-roam-connect-decline]");
 						for (let i = 0; i < 50; i++) {
 							await sleep(90);
-							if (await b.evaluate('!document.querySelector("[data-roma-approve]")')) {
-								assert.deepEqual(await readdir(join(pi.home, ".roma-connect")).catch(() => []), []);
+							if (await b.evaluate('!document.querySelector("[data-pi-roam-connect-approve]")')) {
+								assert.deepEqual(await readdir(join(pi.home, ".pi-roam-connect")).catch(() => []), []);
 								assert.deepEqual(b.errors, []);
 								return;
 							}
 						}
 						assert.fail(String(await b.evaluate("document.body.innerText.slice(-300)")));
 					}
-					await b.click("[data-roma-approve]");
+					await b.click("[data-pi-roam-connect-approve]");
 					for (let i = 0; i < 80; i++) {
-						const files = await readdir(join(pi.home, ".roma-connect")).catch(() => []);
+						const files = await readdir(join(pi.home, ".pi-roam-connect")).catch(() => []);
 						if (files.some((f) => /^rc-.*\.json$/.test(f))) {
 							assert.deepEqual(b.errors, []);
 							return;

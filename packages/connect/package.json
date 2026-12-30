@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-connect",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"type": "module",
 	"license": "MIT",
 	"description": "Connect ordinary Node.js programs to Pi Roam with a native Chord Host or scoped Ctx.",
