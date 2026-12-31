@@ -19,6 +19,21 @@ return (await tools.pi__things__workspace__things({}))
 
 Confirm the intended targets. A document needs Viewer for observation. To notify this conversation, also identify the **Agent** thing (`pi__sessions__agent`). Its Participant role can read transcripts, send messages, stop runs and archive subagents across the session. Disclose that before asking. Skip it for a local-only watcher.
 
+## Check for an existing identity
+
+Before asking for access, call `await tools.pi_roam_connect__profiles({things: [documentId, agentThingId]})` with only your targets (up to eight). Follow `next` with `after` until absent, even for an empty page. This returns this session's delivered profiles and their roles from Share for those things, not a guarantee of effective ticks. Use the result's **current** `session` and `conversation` for “notify me here”. Never infer the destination from an old request.
+
+Reuse a suitable `profile` only for an agreed purpose. If the same Person needs one more permission, explain that every user of that Person gains it and ask the owner:
+
+```ts
+return await tools.pi_roam_connect__extend({
+  origin: selected.origin, thing: agentThingId, role: "participant",
+  why: "Send one diff to this conversation. This also grants transcript access, stop and subagent archive to all programs using this Person."
+});
+```
+
+Use the returned `request` (not `origin`) to check the decision as below. Do not request access again if rejected. If a separate identity is needed, use the new Person flow below.
+
 ## Set up the program
 
 Use a dedicated directory on **This device** under the same OS account as Pi. Check `node -v` (26.15.1 or newer). In a new directory only:
@@ -26,14 +41,14 @@ Use a dedicated directory on **This device** under the same OS account as Pi. Ch
 ```sh
 npm init -y
 npm pkg set type=module
-npm install --ignore-scripts --save-exact @earendil-works/pi-roam@1.12.0 https://github.com/wangyuxinwhy/pi-roam-connect/releases/download/v0.1.1/pi-roam-connect-0.1.1.tgz
+npm install --ignore-scripts --save-exact @earendil-works/pi-roam@1.12.0 https://github.com/wangyuxinwhy/pi-roam-connect/releases/download/v0.2.0/pi-roam-connect-0.2.0.tgz
 ```
 
 Do not install the Git repository as an npm package. Do not change an existing project's module type or upgrade its SDK without checking compatibility.
 
 ## Ask once, then wait
 
-If a suitable approved profile already exists, reuse it with the owner's consent. Otherwise, in the originating Pi conversation with Work on This device, substitute the actual IDs and describe the action truthfully:
+For a **new** Person, in the originating Pi conversation with Work on This device, substitute the actual IDs and describe the action truthfully:
 
 ```ts
 return await tools.pi_roam_connect__request({
@@ -48,7 +63,7 @@ return await tools.pi_roam_connect__request({
 
 Keep the receipt's `request`, `session` and `conversation`. For “notify me here”, these last two are the exact destination. Never substitute main. Tell the person which card to review and end your turn. Do not poll for a human decision or approve on their behalf.
 
-After the decision, call `await tools.pi_roam_connect__status({request})`. Only `ready` supplies a usable profile name. Retry `provisioning` briefly. For `unavailable`, check with the owner; for a refusal, stop. Outside Pi, ask the operator to supply an approved profile name on the same machine, not a token. Never open, print, copy or commit profile files.
+After the decision, call `await tools.pi_roam_connect__status({request})`. Only `ready` supplies the delivered profile name. It does not prove the connection or current permissions. Retry `provisioning` briefly. For `unavailable`, check with the owner; for a refusal, stop. Outside Pi, ask the operator to supply an approved profile name on the same machine, not a token. Never open, print, copy or commit profile files.
 
 ## Verify and run
 

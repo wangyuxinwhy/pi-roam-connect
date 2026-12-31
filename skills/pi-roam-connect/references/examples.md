@@ -92,6 +92,12 @@ await withRoam({ signal: stop.signal }, async (ctx) => {
 	// Acquire the log before reading the baseline. start does not deliver an initial frame.
 	const watch = await doc.text.watch(ctx);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let failed = false;
+	const fail = () => {
+		if (stop.signal.aborted) return;
+		failed = true;
+		stop.abort(new Error("Document no longer readable"));
+	};
 	let generation = 0,
 		count = 0;
 	try {
@@ -104,33 +110,28 @@ await withRoam({ signal: stop.signal }, async (ctx) => {
 		}
 		watch.start(async (event) => {
 			if (event.kind === "failed") {
-				stop.abort();
+				fail();
 				return;
 			}
 			// Presence also changes the log. Compare the actual Markdown after the burst.
 			clearTimeout(timer);
 			const ticket = ++generation;
 			timer = setTimeout(() => {
-				void compare(ticket).catch(() => {
-					if (!stop.signal.aborted) {
-						console.error("Document no longer readable");
-						stop.abort();
-					}
-				});
+				void compare(ticket).catch(fail);
 			}, 3000);
 		});
 		console.log(
 			`Watching ${thing} · ${me.name} · read only · 3 s debounce · baseline ${Array.from(previous).length} chars`,
 		);
 		const end = await watch.closed;
-		console.log(`Watch ${end.kind} · ${count} changes`);
+		if (failed || !stop.signal.aborted) throw Error(`Watch ${end.kind} unexpectedly after ${count} changes`);
 	} finally {
 		generation++;
 		clearTimeout(timer);
 		await watch.stop();
 	}
 }).catch((error) => {
-	if (!stop.signal.aborted) throw error;
+	if (!stop.signal.aborted || stop.signal.reason.name !== "AbortError") throw error;
 });
 ```
 
@@ -151,14 +152,7 @@ import { diff } from "./document-diff.ts";
 const thing = process.argv[2] as DocumentId;
 const session = process.argv[3] as SessionId;
 const conversation = process.argv[4] as ConversationKey;
-if (
-	!thing ||
-	!session ||
-	!conversation ||
-	!/^\d+$/.test(conversation) ||
-	!Number.isSafeInteger(+conversation) ||
-	+conversation < 1
-)
+if (!thing || !session || !conversation || !/^[1-9]\d*$/.test(conversation) || !Number.isSafeInteger(+conversation))
 	throw Error("Document, session and explicit conversation required");
 const stop = new AbortController();
 process.once("SIGINT", () => stop.abort());

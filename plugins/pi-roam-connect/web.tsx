@@ -1,35 +1,124 @@
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT as base, defineFacet } from "@earendil-works/pi-roam/v1";
-import { KeyIcon, type RequestFormProps, requestForm, useHost, useTargetNames } from "@earendil-works/pi-roam/v1/web";
-import { useMemo, useState } from "react";
-import { Access, AccessRequest, type Input } from "./contract.ts";
+import {
+	KeyIcon,
+	type RequestFormProps,
+	requestForm,
+	useHost,
+	useMe,
+	useTargetNames,
+} from "@earendil-works/pi-roam/v1/web";
+import { useEffect, useMemo, useState } from "react";
+import { Access, AccessRequest, type Input, type Upgrade, UpgradeRequest } from "./contract.ts";
 
-function Approval(form: RequestFormProps<Input, Record<string, never>>) {
+// An accepted request disappears from the open Inbox before file publication finishes.
+// Keep a failure visible even if React has already unmounted the form.
+function deliveryWarning(message: string) {
+	const dialog = document.createElement("dialog");
+	dialog.setAttribute("aria-label", "Pi Roam Connect");
+	dialog.dataset.piRoamConnectWarning = "";
+	dialog.style.cssText =
+		"max-width:min(24rem,85vw);border:1px solid #8886;border-radius:14px;padding:20px;color:CanvasText;background:Canvas;overflow-wrap:anywhere";
+	const title = document.createElement("strong");
+	title.textContent = "Access not confirmed";
+	const detail = document.createElement("p");
+	detail.textContent = message;
+	const dismiss = document.createElement("button");
+	dismiss.textContent = "Dismiss";
+	dismiss.onclick = () => dialog.close();
+	dialog.onclose = () => dialog.remove();
+	dialog.append(title, detail, dismiss);
+	document.body.append(dialog);
+	dialog.showModal();
+}
+
+type Form = RequestFormProps<Input | Upgrade, Record<string, never>>;
+function Delivery({ request, upgrade }: Pick<Form, "request"> & { upgrade: boolean }) {
 	const host = useHost();
+	const [label, setLabel] = useState("Checking delivery…");
+	useEffect(() => {
+		let active = true,
+			timer: ReturnType<typeof setTimeout> | undefined;
+		const check = async (left: number) => {
+			try {
+				const result = await host.root(async (c) => (await c.get(Access, {})).status({ request }, c), base);
+				if (!active) return;
+				if (result.status === "provisioning" && left > 0) {
+					timer = setTimeout(() => void check(left - 1), 500);
+					return;
+				}
+				if (result.status === "provisioning") setLabel("Delivery pending · reopen to check.");
+				else if (result.status === "ready")
+					setLabel(
+						upgrade
+							? "Additional access recorded · verify in Share."
+							: "Profile delivered · verify current access before use.",
+					);
+				else setLabel(upgrade ? "Access not confirmed · check Share." : "Delivery unavailable · check All people.");
+			} catch {
+				if (active) setLabel("Delivery could not be verified.");
+			}
+		};
+		void check(10);
+		return () => {
+			active = false;
+			clearTimeout(timer);
+		};
+	}, [host, request, upgrade]);
+	return <Text>{label}</Text>;
+}
+function Approval(form: Form) {
+	const host = useHost();
+	const me = useMe();
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState(false);
-	const things = useMemo(() => form.input.permissions.map((p) => p.thing), [form.input]);
+	const upgrade = "origin" in form.input ? form.input : undefined;
+	const permissions = useMemo(
+		() => ("permissions" in form.input ? form.input.permissions : [form.input]),
+		[form.input],
+	);
+	const things = useMemo(() => permissions.map((p) => p.thing), [permissions]);
 	const names = useTargetNames({ things, at: form.workspace });
+	if (form.status === "resolved")
+		return me?.kind === "person" && me.owner ? <Delivery request={form.request} upgrade={!!upgrade} /> : null;
 	if (!form.canAnswer) return null;
 	const missing = things.some((id) => names.things.get(id)?.workspace !== form.workspace);
-	const grantsAgent = form.input.permissions.find(
-		({ thing }) => names.things.get(thing)?.kind === "pi.sessions.agent",
+	const unknown = permissions.some(
+		({ thing, role }) =>
+			role === "participant" &&
+			!["pi.sessions.agent", "pi.markdown-documents.document"].includes(names.things.get(thing)?.kind ?? ""),
 	);
+	const grantsAgent = permissions.find(({ thing }) => names.things.get(thing)?.kind === "pi.sessions.agent");
 	const disabled = busy || form.pending || form.refreshing;
 	const approve = async () => {
 		setBusy(true);
-		setError(false);
 		try {
 			await host.root(async (c) => (await c.get(Access, {})).approve({ request: form.request }, c), base);
 		} catch {
-			setError(true);
+			const result = await host
+				.root(async (c) => (await c.get(Access, {})).status({ request: form.request }, c), base)
+				.catch(() => null);
+			if (result?.status === "open")
+				deliveryWarning(
+					"The request is still open. Check the identity and review roles in Share. Decline the request if it is out of date.",
+				);
+			else if (result?.status !== "ready")
+				deliveryWarning(
+					upgrade
+						? `Check ${upgrade.name} in Share before requesting more access. The role may already have changed.`
+						: `Check ${form.input.name} in All people before requesting a new profile.`,
+				);
 		} finally {
 			setBusy(false);
 		}
 	};
 	return (
 		<Stack align="stretch" gap="small">
-			{form.input.permissions.map(({ thing, role }) => (
+			{upgrade && (
+				<Text>
+					Existing Person · <bdi title={upgrade.person}>{upgrade.person.slice(-8)}</bdi>
+				</Text>
+			)}
+			{permissions.map(({ thing, role }) => (
 				<div
 					key={thing}
 					style={{
@@ -51,9 +140,13 @@ function Approval(form: RequestFormProps<Input, Record<string, never>>) {
 							{names.things.get(thing)?.kind.split(".").at(-1)} · {thing.slice(-8)}
 						</small>
 					</span>
-					<span>{role === "viewer" ? "Viewer" : "Participant"}</span>
+					<span>
+						{upgrade && `Share row: ${upgrade.previous === "none" ? "None" : "Viewer"} → `}
+						{role === "viewer" ? "Viewer" : "Participant"}
+					</span>
 				</div>
 			))}
+			{unknown && !missing && <Text>Participant actions depend on the plugin. Check Share before approving.</Text>}
 			{grantsAgent && (
 				<Text>
 					{grantsAgent.role === "participant"
@@ -61,9 +154,13 @@ function Approval(form: RequestFormProps<Input, Record<string, never>>) {
 						: "Agent access includes reading transcripts across this session."}
 				</Text>
 			)}
-			<Text>Any process running under this OS account can reuse the login.</Text>
+			<Text>
+				{upgrade
+					? "All programs using this Person gain the additional access."
+					: "Any process running under this OS account can reuse the login."}
+			</Text>
 			{missing && !names.loading && <Text>One or more things are unavailable here.</Text>}
-			{error && <Text>Approval failed. Check the request and All people.</Text>}
+			{form.failed && <Text>Decline failed. Check the request.</Text>}
 			<Stack direction="row" align="center" gap="small">
 				<Button
 					data-pi-roam-connect-decline=""
@@ -85,9 +182,8 @@ function Approval(form: RequestFormProps<Input, Record<string, never>>) {
 		</Stack>
 	);
 }
-export default defineFacet((_, self) =>
-	requestForm(self, AccessRequest, Approval, {
-		icon: KeyIcon,
-		keepDraft: true,
-	}),
-);
+export default defineFacet((_, self) => {
+	const options = { icon: KeyIcon, keepDraft: true };
+	requestForm(self, AccessRequest, Approval, options);
+	requestForm(self, UpgradeRequest, Approval, options);
+});

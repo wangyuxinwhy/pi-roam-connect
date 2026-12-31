@@ -35,8 +35,32 @@ it("Me readiness, scoped and explicit lifetimes, invalid credentials and cancell
 			withRoam({ url, token: "invalid" }, async () => {
 				entered = true;
 			}),
+			{ code: "authentication_failed" },
 		);
 		assert.equal(entered, false);
+		const { defineFacet } = await import("@earendil-works/pi-roam/v1");
+		await assert.rejects(
+			connect({
+				...login,
+				facets: [
+					{
+						name: "fixture.bad",
+						facet: defineFacet(() => {
+							throw Error("bad setup");
+						}),
+					},
+				],
+			}),
+			{ code: "facet_load_failed" },
+		);
+		const cancelled = new AbortController();
+		const reason = new Error("Caller cancelled");
+		await assert.rejects(
+			withRoam({ ...login, signal: cancelled.signal }, async () => {
+				cancelled.abort(reason);
+			}),
+			(error) => error === reason,
+		);
 		const scoped = await withRoam(login, (c) => c.get(Me, {}));
 		assert.equal(scoped.state.value.kind, "ended");
 		const host = await connect(login);
@@ -73,6 +97,8 @@ it("checks profile privacy and the actual signed-in Person before running applic
 		const data = { port: pi.port, token: pi.token(user), person: user.person };
 		await writeFile(file, JSON.stringify({ ...data, person: "wrong" }), { mode: 0o600 });
 		await assert.rejects(connect({ profile }), /identity mismatch/);
+		await writeFile(file, JSON.stringify({ ...data, version: 2 }));
+		await assert.rejects(connect({ profile }), { code: "invalid_profile" });
 		await writeFile(file, JSON.stringify(data));
 		await chmod(file, 0o644);
 		await assert.rejects(connect({ profile }), /insecure/);
@@ -86,7 +112,7 @@ it("checks profile privacy and the actual signed-in Person before running applic
 		});
 		await rm(file);
 		await symlink("missing", file);
-		await assert.rejects(connect({ profile }), { code: "ELOOP" });
+		await assert.rejects(connect({ profile }), { code: "invalid_profile" });
 	} finally {
 		if (oldProfile === undefined) delete process.env.PI_ROAM_CONNECT_PROFILE;
 		else process.env.PI_ROAM_CONNECT_PROFILE = oldProfile;
@@ -94,4 +120,16 @@ it("checks profile privacy and the actual signed-in Person before running applic
 		else process.env.HOME = old;
 		await pi.close(base);
 	}
+});
+
+it("reports a refused connection without exposing credentials or retrying the callback", async () => {
+	const pi = await testServer({ plugins: [] }, base);
+	const url = `ws://127.0.0.1:${pi.port}/chord`;
+	await pi.close(base);
+	await assert.rejects(
+		withRoam({ url, token: "fixture-only" }, async () => {
+			assert.fail("callback ran");
+		}),
+		{ code: "connection_refused" },
+	);
 });

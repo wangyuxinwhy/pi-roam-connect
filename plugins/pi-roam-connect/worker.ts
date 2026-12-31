@@ -10,7 +10,28 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { chord, defineExtension, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, HarnessPlugins } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Access, AccessRequest, Key, Name, Permissions, p, Status, validate } from "./contract.ts";
+import {
+	Access,
+	AccessRequest,
+	Discovery,
+	Extra,
+	Key,
+	Name,
+	Permissions,
+	Profiles,
+	p,
+	Status,
+	Targets,
+	UpgradeRequest,
+	validate,
+} from "./contract.ts";
+
+const Receipt = obj({
+	request: str<RequestId>(),
+	status: oneOf("open", "resolved", "declined", "expired", "closed"),
+	session: described(SessionId, "Session that raised this request."),
+	conversation: described(str(), "Originating conversation key. An address, not a grant."),
+});
 export default defineFacet((_, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
@@ -21,6 +42,43 @@ export default defineFacet((_, self) => {
 			},
 			tools: [
 				defineTool({
+					name: "pi_roam_connect__profiles",
+					description:
+						"Discover active local identities created by this session. Pass up to 8 target thing IDs to check their roles. Follow next with after, even on empty pages. For reuse confirm purpose and verify actual ticks. Returns this call’s session and conversation.",
+					parameters: Targets,
+					structuredOutputSchema: obj({ ...Profiles, session: SessionId, conversation: str() }),
+					execute: async (args, api, context) =>
+						answered(
+							await chord(async (c) => {
+								if (c.principal?.kind !== "worker") throw Error("Only session agents can inspect profiles");
+								return {
+									...(await (await c.get(Discovery, {})).list(args, c)),
+									session: c.principal.session,
+									conversation: String(api.conversationId),
+								};
+							}, context),
+						),
+				}),
+				defineTool({
+					name: "pi_roam_connect__extend",
+					description:
+						"Request one additional Thing role for an existing local identity. Use origin from profiles. This affects every process using that Person. Owner approval required; check status afterwards.",
+					parameters: obj({ ...Extra, why: str({ min: 1, max: 500 }) }),
+					structuredOutputSchema: Receipt,
+					execute: async ({ origin, thing, role, why }, api, context) => {
+						const { input, owner, session } = await chord(async (c) => {
+							if (c.principal?.kind !== "worker") throw Error("Only session agents can request access");
+							return {
+								input: await (await c.get(Discovery, {})).lookup({ origin, thing, role }, c),
+								owner: await (await c.get(Access, {})).recipient({}, c),
+								session: c.principal.session,
+							};
+						}, context);
+						const receipt = await raiseAsAgents(UpgradeRequest, { input, why, to: [owner] }, context);
+						return answered({ ...receipt, session, conversation: String(api.conversationId) });
+					},
+				}),
+				defineTool({
 					name: "pi_roam_connect__request",
 					description:
 						"Ask the Pi owner to create an independent Person on This device. Give 1–8 things in this session and the least required role. No session grant. Never include secrets. Returns a receipt; check status after consent.",
@@ -28,19 +86,14 @@ export default defineFacet((_, self) => {
 						name: described(Name, "A short, distinct display name for the new Person."),
 						permissions: described(
 							Permissions,
-							"Use exact Thing IDs from pi__things__workspace__things (from: here). Agent Participant includes transcript access, stop and subagent archive.",
+							"Use exact Thing IDs from pi__things__workspace__things({}); filter results for from === 'here'. Agent Participant includes transcript access, stop and subagent archive.",
 						),
 						why: described(
 							str({ min: 1, max: 500 }),
 							"Explain what the program will read or send, to whom and how often.",
 						),
 					}),
-					structuredOutputSchema: obj({
-						request: str<RequestId>(),
-						status: oneOf("open", "resolved", "declined", "expired", "closed"),
-						session: described(SessionId, "Session that raised this request."),
-						conversation: described(str(), "Originating conversation key. An address, not a grant."),
-					}),
+					structuredOutputSchema: Receipt,
 					execute: async ({ name, permissions, why }, api, context) => {
 						const input = { name, permissions };
 						validate(input);
@@ -60,7 +113,7 @@ export default defineFacet((_, self) => {
 				defineTool({
 					name: "pi_roam_connect__status",
 					description:
-						"Check this session’s request. Retry provisioning later. Only ready means a profile and sign-in exist. Use withRoam({profile}, fn) on This device. No credentials are returned.",
+						"Check this session’s request. Retry provisioning later. Ready checks the Person, sign-in and profile metadata, not current roles. Use withRoam({profile}, fn) on This device. No credentials are returned.",
 					parameters: Key,
 					structuredOutputSchema: Status,
 					execute: async (args, _, context) =>

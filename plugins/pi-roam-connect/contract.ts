@@ -4,8 +4,10 @@ import {
 	method,
 	obj,
 	oneOf,
+	opt,
 	PersonId,
 	type RequestId,
+	Role,
 	Server,
 	type Static,
 	str,
@@ -57,4 +59,49 @@ export const Access = p.remote("provision", {
 		approve: method(Key, str()),
 		status: method(Key, Status),
 	},
+});
+
+// Origin is the original *creation* request, never an arbitrary Person ID or a pathname.
+export const Origin = str<RequestId>({ min: 1, max: 128 });
+export const Targets = obj({ things: opt(arr(ThingId, { max: 8 })), after: opt(str({ max: 1024 })) });
+export const Profile = obj({
+	origin: Origin,
+	profile: str(),
+	person: PersonId,
+	name: str(),
+	roles: arr(obj({ thing: ThingId, role: Role })),
+});
+export type Profile = Static<typeof Profile>;
+export const Profiles = { profiles: arr(Profile), next: opt(str()) };
+export const Extra = { origin: Origin, thing: ThingId, role: oneOf("viewer", "participant") };
+export const Upgrade = obj({
+	...Extra,
+	person: PersonId,
+	name: str({ min: 1, max: 200 }),
+	previous: oneOf("none", "viewer"),
+});
+export type Upgrade = Static<typeof Upgrade>;
+export const Discovery = p.remote("discovery", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	methods: {
+		list: method(Targets, obj(Profiles)),
+		lookup: method(obj(Extra), Upgrade),
+	},
+});
+export const UpgradeRequest = p.request("extend", {
+	version: 1,
+	input: Upgrade,
+	answer: obj({}),
+	title: "Pi Roam Connect",
+	raisedBy: "agents",
+	workerRaise: true,
+	answeredBy: { atLeast: admin },
+	describe: (i) => `Additional access · ${i.name}`,
+	waiting: "Waiting for the Pi owner",
+	toAgent: (outcome) =>
+		outcome.kind === "resolved"
+			? "Decision recorded. Check pi_roam_connect__status before using additional access."
+			: undefined,
 });

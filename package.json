@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-connect-repo",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"private": true,
 	"type": "module",
 	"license": "MIT",
@@ -24,6 +24,7 @@
 		"docs": "node scripts/guides.mjs",
 		"check": "npm run build && tsc -p . && biome check --error-on-warnings . && node scripts/guides.mjs --check && pi-roam plugin check .",
 		"test": "npm run build && node scripts/test.mjs",
+		"test:ax": "npm run build && node scripts/test.mjs --ax",
 		"test:page": "npm run build && node scripts/test.mjs --chrome",
 		"pack:client": "npm pack --workspace pi-roam-connect"
 	},

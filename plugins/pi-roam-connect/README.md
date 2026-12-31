@@ -12,4 +12,4 @@ Ask your agent to watch a document. It can prepare a normal Node project and ask
 return (await tools.pi__docs__tools__read({doc: "edic.roam.connect:bootstrap"})).text;
 ```
 
-Use `pi_roam_connect__request` and `pi_roam_connect__status` only for provisioning. The program itself uses `pi-roam-connect` and native Pi Roam contracts. The plugin does not run, restart or deploy code.
+Check `pi_roam_connect__profiles` for existing identities and their roles first. Use `pi_roam_connect__request` to create a new Person or `pi_roam_connect__extend` to ask for one additional role. Check `pi_roam_connect__status` after the decision. The program itself uses `pi-roam-connect` and native Pi Roam contracts. The plugin does not run, restart or deploy code.

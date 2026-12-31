@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "connect-test-"));
+const ax = process.argv.includes("--ax");
 const chrome = process.argv.includes("--chrome");
 try {
 	// Mirror a fetched source: the host SDK lives outside the plugin checkout.
@@ -19,10 +20,7 @@ try {
 		[
 			"--import",
 			"@earendil-works/pi-roam/v1/testing/register",
-			"--test",
-			"--test-timeout=90000",
-			"--test-concurrency=1",
-			...files,
+			...(ax ? ["test/ax.ts"] : ["--test", "--test-timeout=90000", "--test-concurrency=1", ...files]),
 		],
 		{
 			stdio: "inherit",

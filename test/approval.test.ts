@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { AllPeople, BACKGROUND_CONTEXT as ctx, Request, RequestInbox, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	AllPeople,
+	BACKGROUND_CONTEXT as ctx,
+	Group,
+	Request,
+	RequestInbox,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -18,7 +26,7 @@ import {
 	testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { Access, AccessRequest } from "../plugins/pi-roam-connect/contract.ts";
+import { Access, AccessRequest, Discovery, UpgradeRequest } from "../plugins/pi-roam-connect/contract.ts";
 
 const root = process.env.CONNECT_TEST_SOURCE ?? fileURLToPath(new URL("../plugins/pi-roam-connect/", import.meta.url));
 it("real agent request → owner decision → independent node with two native grants", async () => {
@@ -120,7 +128,113 @@ it("real agent request → owner decision → independent node with two native g
 			const matches = (await roster()).filter((r) => r.name === "Reporter");
 			assert.equal(matches.length, 1);
 			assert.equal(matches[0].roleCount, 2);
+			const discover = () =>
+				ask(`return await tools.pi_roam_connect__profiles({things:${JSON.stringify([source, dest, other])}})`);
+			const listing = await discover();
+			assert.ok(listing.includes(profile) && listing.includes(key.request), listing);
+			for (const role of ["viewer", "participant", "none"]) assert.ok(listing.includes(role), listing);
+			await assert.rejects((await client.get(Discovery, {}, ctx)).list({}, ctx));
+			// A second session with Work on the same device cannot discover or claim this Person.
+			const neighbor = await testHarness(pi, { plugins: [root] }, ctx);
+			try {
+				const remote = await neighbor.host.get(Discovery, {}, ctx);
+				assert.deepEqual((await remote.list({}, ctx)).profiles, []);
+				const local = await pi.host.root(
+					async (c) =>
+						(
+							await makeThing(
+								await c.get(Things, {}),
+								DocumentKind,
+								{
+									workspace: neighbor.workspace,
+									name: "Neighbor",
+									by: { kind: "person", person: me.person },
+									input: { markdown: "" },
+								},
+								c,
+							)
+						).thing,
+					ctx,
+				);
+				await assert.rejects(remote.lookup({ origin: key.request, thing: local, role: "viewer" }, ctx));
+				await assert.rejects((await neighbor.host.get(Access, {}, ctx)).status(key, ctx));
+			} finally {
+				await neighbor.close(ctx);
+			}
+			const dir = join(pi.home, ".pi-roam-connect");
+			await chmod(dir, 0o755);
+			assert.match(await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(key)})`), /unavailable/);
+			assert.ok(!(await discover()).includes(profile));
+			await chmod(dir, 0o700);
+			const extend = async (thing: string, role: string) => {
+				const action = { origin: key.request, thing, role, why: "Share the extra document" };
+				const result = await ask(`return await tools.pi_roam_connect__extend(${JSON.stringify(action)})`);
+				assert.match(result, /open/);
+				const inbox = await client.get(RequestInbox, {}, ctx);
+				const row = (await inbox.page({ closed: false, limit: 10 }, ctx)).rows.find(
+					(r) => r.type === UpgradeRequest.name && result.includes(r.request),
+				);
+				assert.ok(row);
+				return { request: row.request };
+			};
+			// An inherited role can be absent from the Person rows. Do not create an unapprovable card.
+			const share = withTicks(await client.get(Workspace, { workspace }, ctx), "share");
+			assert.ok(share);
+			const group = await share.makeGroup({ name: "Readers" }, ctx);
+			const team = withTicks(await client.get(Group, { group }, ctx), "change");
+			assert.ok(team);
+			await team.addMember({ person: matches[0].person }, ctx);
+			const groupGrant = { party: { kind: "group" as const, group }, thing: other };
+			await share.setRole({ ...groupGrant, role: "viewer" }, ctx);
+			const action = { origin: key.request, thing: other, role: "viewer", why: "Already inherited" };
+			assert.match(
+				await ask(`return await tools.pi_roam_connect__extend(${JSON.stringify(action)})`),
+				/inherited access in Share/,
+			);
+			const inbox = await client.get(RequestInbox, {}, ctx);
+			assert.ok(
+				!(await inbox.page({ closed: false, limit: 10 }, ctx)).rows.some((r) => r.type === UpgradeRequest.name),
+			);
+			// An upgrade above inherited Viewer is possible, but not if the group changes before approval.
+			const pending = await extend(other, "participant");
+			await share.setRole({ ...groupGrant, role: "editor" }, ctx);
+			await assert.rejects(access.approve(pending, ctx), /inherited access in Share/);
+			await share.unsetRole(groupGrant, ctx);
+			const extra = await extend(other, "viewer");
+			const stale = await extend(other, "viewer");
+			await assert.rejects((await guest.get(Access, {}, ctx)).approve(extra, ctx));
+			const attempts = await Promise.allSettled([access.approve(extra, ctx), access.approve(stale, ctx)]);
+			assert.equal(attempts.filter((r) => r.status === "fulfilled").length, 1);
+			const [granted, outdated] = attempts[0].status === "fulfilled" ? [extra, stale] : [stale, extra];
+			await assert.rejects(access.approve(outdated, ctx));
+			assert.ok(
+				(await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(granted)})`)).includes(profile),
+			);
+			const upgrade = await extend(other, "participant");
+			assert.equal(await access.approve(upgrade, ctx), profile);
+			assert.equal((await roster()).find((r) => r.name === "Reporter")?.roleCount, 3);
+			assert.ok(JSON.parse(await readFile(target, "utf8")).token === secret);
+			assert.ok(!JSON.stringify(h.results()).includes(secret));
+			const genericExtra = await extend(source, "participant");
+			const native = withTicks(await client.get(Request, genericExtra, ctx), "respond");
+			assert.ok(native);
+			await native.answer({ answer: {} }, ctx);
+			assert.match(
+				await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(genericExtra)})`),
+				/unavailable/,
+			);
+			const declinedExtra = await extend(source, "participant");
+			const declineExtra = withTicks(await client.get(Request, declinedExtra, ctx), "respond");
+			assert.ok(declineExtra);
+			await declineExtra.decline({}, ctx);
+			await assert.rejects(access.approve(declinedExtra, ctx));
+			assert.equal((await access.status(declinedExtra, ctx)).status, "declined");
+			const revokedBeforeGrant = await extend(source, "participant");
 			await people.removePerson({ person: matches[0].person }, ctx);
+			assert.equal((await access.status(key, ctx)).status, "unavailable");
+			assert.equal((await access.status(upgrade, ctx)).status, "unavailable");
+			await assert.rejects(access.approve(revokedBeforeGrant, ctx));
+			assert.ok(!(await discover()).includes(profile));
 			const revoked = await ask(`return await tools.pi_roam_connect__status(${JSON.stringify(key)})`);
 			assert.match(revoked, /unavailable/);
 			// A file already exists: publishing must not overwrite it or leave a live Person/SignIn.

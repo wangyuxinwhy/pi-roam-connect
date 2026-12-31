@@ -23,6 +23,12 @@ await withRoam({ signal: stop.signal }, async (ctx) => {
 	// Acquire the log before reading the baseline. start does not deliver an initial frame.
 	const watch = await doc.text.watch(ctx);
 	let timer: ReturnType<typeof setTimeout> | undefined;
+	let failed = false;
+	const fail = () => {
+		if (stop.signal.aborted) return;
+		failed = true;
+		stop.abort(new Error("Document no longer readable"));
+	};
 	let generation = 0,
 		count = 0;
 	try {
@@ -35,31 +41,26 @@ await withRoam({ signal: stop.signal }, async (ctx) => {
 		}
 		watch.start(async (event) => {
 			if (event.kind === "failed") {
-				stop.abort();
+				fail();
 				return;
 			}
 			// Presence also changes the log. Compare the actual Markdown after the burst.
 			clearTimeout(timer);
 			const ticket = ++generation;
 			timer = setTimeout(() => {
-				void compare(ticket).catch(() => {
-					if (!stop.signal.aborted) {
-						console.error("Document no longer readable");
-						stop.abort();
-					}
-				});
+				void compare(ticket).catch(fail);
 			}, 3000);
 		});
 		console.log(
 			`Watching ${thing} · ${me.name} · read only · 3 s debounce · baseline ${Array.from(previous).length} chars`,
 		);
 		const end = await watch.closed;
-		console.log(`Watch ${end.kind} · ${count} changes`);
+		if (failed || !stop.signal.aborted) throw Error(`Watch ${end.kind} unexpectedly after ${count} changes`);
 	} finally {
 		generation++;
 		clearTimeout(timer);
 		await watch.stop();
 	}
 }).catch((error) => {
-	if (!stop.signal.aborted) throw error;
+	if (!stop.signal.aborted || stop.signal.reason.name !== "AbortError") throw error;
 });

@@ -1,8 +1,8 @@
 {
 	"name": "edic.roam.connect",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"title": "Pi Roam Connect",
-	"description": "Approve a new, scoped Person for local Chord scripts.",
+	"description": "Approve local Chord identities and additional access to specific things.",
 	"icon": "key",
 	"requires": ["pi.harness", "pi.control", "pi.sign-in"]
 }

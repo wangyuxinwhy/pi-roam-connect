@@ -1,20 +1,17 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { link, lstat, mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	AllPeople,
 	BACKGROUND_CONTEXT as base,
-	bool,
 	checkValue,
 	defineFacet,
-	forbidden,
 	type PersonId,
 	Request,
 	type RequestId,
 	type SessionId,
 	SessionRequests,
 	type SignInId,
-	str,
 	ThingPlace,
 	Workspace,
 	withTicks,
@@ -22,12 +19,11 @@ import {
 import { People, ServerRuntime, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
 import { agentsHoldWork } from "@earendil-works/pi-roam/v1/server/control";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { Access, AccessRequest, Input, p, validate } from "./contract.ts";
+import { Access, AccessRequest, Input, Upgrade, UpgradeRequest, validate } from "./contract.ts";
 
-// A profile name is a public locator, never a bearer credential. No user-supplied path components.
-function profileOf(request: RequestId) {
-	return `rc-${createHash("sha256").update(request).digest("hex").slice(0, 32)}`;
-}
+import { activePerson, denied, Extensions, profileOf, serveDiscovery, upgradeFrom } from "./discovery.ts";
+import { privateEntry } from "./privacy.ts";
+
 async function directory(home: string) {
 	const dir = join(home, ".pi-roam-connect");
 	try {
@@ -36,54 +32,44 @@ async function directory(home: string) {
 		if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
 	}
 	const st = await lstat(dir);
-	if (!st.isDirectory() || st.uid !== process.getuid?.() || (st.mode & 0o077) !== 0)
-		throw Error("A private ~/.pi-roam-connect directory is required");
+	if (!privateEntry(st, "directory")) throw Error("A private ~/.pi-roam-connect directory is required");
 	return dir;
 }
-// Look up the issued sign-in without opening the credential file. Revocations are live.
-const Active = p.local("active", {
-	version: 1,
-	params: { profile: str() },
-	members: { current: bool() },
-});
 export default defineFacet((host, self) => {
-	host.serve(Active, ({ profile }, self) => {
-		const rows = self.liveQuery(
-			self.get(SignIns, {}).rows.ofIdentity,
-			{ provider: "edic.roam.connect", subject: profile },
-			{ first: 1 },
-		);
-		return { current: self.derive([rows], ([{ rows }]) => rows.length === 1) };
-	});
-	serveRequestTypes(self, [AccessRequest]);
+	serveDiscovery(host);
+	serveRequestTypes(self, [AccessRequest, UpgradeRequest]);
+	const extending = new Set<RequestId>();
 	const running = new Set<RequestId>();
 	host.serve(Access, (_, principal, self) => {
 		const people = self.get(People, {}),
 			signIns = self.get(SignIns, {}),
 			runtime = self.registry(ServerRuntime);
 		const work = (session: SessionId) => runtime.value.host.root((c) => agentsHoldWork(session, c), base);
-		const denied = () => forbidden("Pi Roam Connect: not eligible for this request");
+		const extensions = self.get(Extensions, {});
 		return {
 			recipient: async (_, ctx) => {
 				if (principal.kind !== "worker" || !(await work(principal.session))) throw denied();
 				return (await people.owner({}, ctx)).person;
 			},
 			status: async ({ request }, ctx) => {
-				if (principal.kind !== "worker" || !(await work(principal.session))) throw denied();
-				const row = await (await ctx.get(SessionRequests, { session: principal.session })).read({ request }, ctx);
-				if (row.type !== AccessRequest.name) throw denied();
+				// History remains inspectable by the machine owner even after the Inbox form closes.
+				const read = async () => {
+					if (principal.kind === "worker" && (await work(principal.session)))
+						return (await ctx.get(SessionRequests, { session: principal.session })).read({ request }, ctx);
+					if (principal.kind !== "person" || principal.person !== (await people.owner({}, ctx)).person)
+						throw denied();
+					const item = withTicks(await ctx.get(Request, { request }), "view");
+					if (!item) throw denied();
+					const view = await item.read({}, ctx);
+					return { type: view.type, status: view.outcome?.kind ?? ("open" as const) };
+				};
+				const row = await read();
+				if (row.type !== AccessRequest.name && row.type !== UpgradeRequest.name) throw denied();
 				if (row.status !== "resolved") return { status: row.status, profile: "" };
-				const profile = profileOf(request);
 				if (running.has(request)) return { status: "provisioning" as const, profile: "" };
-				const active = await ctx.get(Active, { profile });
-				const file = await lstat(join(runtime.value.home, ".pi-roam-connect", `${profile}.json`)).catch(
-					() => undefined,
-				);
-				return active.current.value &&
-					file?.isFile() &&
-					(file.mode & 0o077) === 0 &&
-					file.uid === process.getuid?.()
-					? { status: "ready" as const, profile }
+				const origin = row.type === AccessRequest.name ? request : await extensions.origin({ request }, ctx);
+				return origin && (await activePerson(ctx, runtime.value.home, origin))
+					? { status: "ready" as const, profile: profileOf(origin) }
 					: { status: "unavailable" as const, profile: "" };
 			},
 			approve: async ({ request }, ctx) => {
@@ -99,23 +85,66 @@ export default defineFacet((host, self) => {
 					if (!item) throw denied();
 					const view = await item.read({}, ctx);
 					if (
-						view.type !== AccessRequest.name ||
+						(view.type !== AccessRequest.name && view.type !== UpgradeRequest.name) ||
 						view.outcome ||
 						!view.canAnswer ||
 						!view.conversation ||
-						view.conversation.session !== view.workspace ||
-						checkValue(Input, view.input)
+						view.conversation.session !== view.workspace
 					)
 						throw denied();
 					const { session } = view.conversation;
 					if (!(await work(session))) throw denied();
-					const input = view.input as Input;
-					validate(input);
 					const share = withTicks(await ctx.get(Workspace, { workspace: session }), "share");
 					if (!share) throw denied();
-					for (const { thing } of input.permissions) {
-						if ((await ctx.get(ThingPlace, { thing })).workspace.value !== session) throw denied();
+					const settle = async () => {
+						const result = await item.answer({ answer: {} }, ctx);
+						if (result?.kind !== "resolved" || !result.answers.some((a) => a.person === principal.person))
+							throw denied();
+					};
+					if (view.type === UpgradeRequest.name) {
+						if (checkValue(Upgrade, view.input)) throw denied();
+						const { origin, person, name, thing, previous, role } = view.input as Upgrade;
+						if (extending.has(origin) || person === principal.person) throw denied();
+						extending.add(origin);
+						try {
+							// Verify session lineage again as the owner. A profile name or a Person supplied by a worker is never authority.
+							const source = withTicks(await ctx.get(Request, { request: origin }), "view");
+							const original = await source?.read({}, ctx);
+							if (
+								original?.type !== AccessRequest.name ||
+								original.outcome?.kind !== "resolved" ||
+								original.workspace !== session ||
+								original.conversation?.session !== session
+							)
+								throw denied();
+							const verify = async () => {
+								const identity = await activePerson(ctx, runtime.value.home, origin);
+								if (identity?.person !== person || identity.name !== name || !(await work(session)))
+									throw denied();
+								if ((await upgradeFrom(ctx, runtime.value, session, person, thing, role)) !== previous)
+									throw denied();
+							};
+							await verify();
+							await settle();
+							// Exactly one native role write: never roll back or remove an existing Person on failure.
+							await verify();
+							await share.setRole({ party: { kind: "person", person }, thing, role }, base);
+							await extensions.record({ request, origin }, base);
+							return profileOf(origin);
+						} finally {
+							extending.delete(origin);
+						}
 					}
+					if (checkValue(Input, view.input)) throw denied();
+					const input = view.input as Input;
+					validate(input);
+					const targets = await Promise.all(
+						input.permissions.map(async (grant) => ({
+							...grant,
+							place: await ctx.get(ThingPlace, { thing: grant.thing }),
+						})),
+					);
+					if (targets.some(({ place }) => place.workspace.value !== session)) throw denied();
 					const all = await ctx.get(AllPeople, {});
 					// Only the profile name is returned to the worker.
 					const port = runtime.value.listening()?.port;
@@ -125,9 +154,8 @@ export default defineFacet((host, self) => {
 					const target = join(dir, `${profile}.json`),
 						temp = join(dir, `.${randomUUID()}`);
 					// Native settlement arbitrates concurrent approve/decline. A generic answer never invokes provisioning.
-					const result = await item.answer({ answer: {} }, ctx);
-					if (result?.kind !== "resolved" || !result.answers.some((a) => a.person === principal.person))
-						throw denied();
+					await settle();
+					if (!(await work(session))) throw denied();
 					let person: PersonId | undefined, signIn: SignInId | undefined;
 					try {
 						person = await people.createPerson(
@@ -137,8 +165,11 @@ export default defineFacet((host, self) => {
 							},
 							base,
 						);
-						for (const { thing, role } of input.permissions)
+						for (const { thing, role, place } of targets) {
+							// Recheck the live place after settlement, immediately before each write.
+							if (place.workspace.value !== session) throw denied();
 							await share.setRole({ party: { kind: "person", person }, thing, role }, base);
+						}
 						const issued = await signIns.issue(
 							{
 								person,
@@ -151,7 +182,7 @@ export default defineFacet((host, self) => {
 							base,
 						);
 						signIn = issued.signIn;
-						await writeFile(temp, JSON.stringify({ port, person, token: issued.token }), {
+						await writeFile(temp, JSON.stringify({ version: 1, port, person, token: issued.token }), {
 							flag: "wx",
 							mode: 0o600,
 							flush: true,

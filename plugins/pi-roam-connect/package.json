@@ -1,11 +1,11 @@
 {
 	"name": "pi-roam-connect-plugin",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"type": "module",
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "1.12.0"
 	},
-	"description": "Approve a new, scoped Person for local Chord scripts.",
+	"description": "Approve local Chord identities and additional access to specific things.",
 	"exports": {
 		"./contract": "./contract.ts"
 	},

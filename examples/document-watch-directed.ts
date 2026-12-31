@@ -10,14 +10,7 @@ import { diff } from "./document-diff.ts";
 const thing = process.argv[2] as DocumentId;
 const session = process.argv[3] as SessionId;
 const conversation = process.argv[4] as ConversationKey;
-if (
-	!thing ||
-	!session ||
-	!conversation ||
-	!/^\d+$/.test(conversation) ||
-	!Number.isSafeInteger(+conversation) ||
-	+conversation < 1
-)
+if (!thing || !session || !conversation || !/^[1-9]\d*$/.test(conversation) || !Number.isSafeInteger(+conversation))
 	throw Error("Document, session and explicit conversation required");
 const stop = new AbortController();
 process.once("SIGINT", () => stop.abort());

@@ -9,6 +9,8 @@ function emit(path, contents) {
 		if (read(path) !== contents) throw Error(`${path} is stale. Run npm run docs.`);
 	} else writeFileSync(path, contents);
 }
+// The plugin loader cannot import outside its root and the package ships independently.
+emit("plugins/pi-roam-connect/privacy.ts", read("packages/connect/privacy.ts"));
 const fence = "```";
 let examples = `# Runnable TypeScript examples
 
